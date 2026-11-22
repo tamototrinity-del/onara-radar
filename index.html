@@ -491,6 +491,16 @@
   .cp-stage { position:relative; display:flex; flex-direction:column; align-items:center; }
   .cp-hint { font-size:12px; color:#1B3A5C; margin-top:18px; letter-spacing:0.08em; }
   .ledger-empty { text-align:center; font-size:13px; color:#8a8378; letter-spacing:0.06em; padding:48px 0; }
+  /* 1.3 ③：行の音名をタップすると単音（ボタンは増やさず、音名に押した手応えだけ付ける） */
+  .ledger-note { cursor:pointer; border-radius:6px; -webkit-tap-highlight-color:transparent; }
+  .ledger-note:active { background:#f3efe9; }
+  /* 1.3 ④：帳面の先頭「一斉に鳴らす」＋和音名（名前が付くときだけ）＋注記。7件並んでも見えるよう一覧の先頭に置く */
+  .ledger-chord { background:#fff; border:1px solid #e0ddd8; border-radius:10px; padding:10px 12px; margin-bottom:10px; }
+  .ledger-chord-top { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+  .ledger-all { background:#2a2a2a; color:#fff; border:none; border-radius:999px; font-size:13px; font-weight:700; letter-spacing:0.02em; padding:8px 16px; cursor:pointer; }
+  .ledger-all:active { background:#555; }
+  .ledger-chord-name { font-size:22px; font-weight:800; color:#2a2a2a; white-space:nowrap; }
+  .ledger-chord-note { font-size:10px; color:#8a8378; margin-top:6px; letter-spacing:0.02em; }
   /* 更新①：診断中の「やめる」。画面下寄り、白の文字だけ */
   /* 位置は波形の箱の下（箱 top calc(-40.526vw + 50vh)、高さ132）。雲の帯に掛からない青地 */
   .btn-cancel-rec { display:none; position:fixed; z-index:3; left:50%; transform:translateX(-50%); top:calc(-40.526vw + 50vh + 150px);
@@ -761,6 +771,8 @@ const STR = {
     ledgerAxisShort: ['大','長','湿','重','キ','安'],   // 帳面の行の1字ラベル（375幅で「姿を見る」ボタンと同居させるため）
     btnCancelRec:  'やめる',
     ledgerReveal:  '姿を見る',                       // 帳面の行の小ボタン（ビルド8）
+    ledgerPlayAll: '一斉に鳴らす',                   // 1.3 ④：帳面の先頭（記録2件以上）。両看板共通
+    ledgerPlayAllNote: '鳴らしても記録は消えません。チケットも使いません',
     completeLine1: 'まずは全員そろったよ',            // 友だち一覧 12枠コンプリート（一度きり）
     completeLine2: 'ありがとう',
     completeHint:  'タップで閉じる',
@@ -1873,7 +1885,118 @@ const Voice = (function () {
     timer = setTimeout(() => { timer = null; aud = null; auditionTitle(null); if (cur === ctx) cur = null; closeCtx(ctx); }, Math.ceil((12 * AUDITION_STEP + 0.5) * 1000));
     return true;
   }
-  return { params, play, stop, audition, standard, hasParams };
+  // 1.3 ③④：素の音（鳴き声ではない）。midis は MIDI 番号の配列（同じ高さは1つにまとめる）。三角波＋軽いローパス、立ち上がり 10ms・指数減衰。
+  // 同時数 n に応じて 1/√n で音量を下げる。ctx・audioSession・録音中は鳴らさない、は鳴き声と同じ作法
+  function tones(midis, sec) {
+    const list = [...new Set((midis || []).filter(num))];
+    if (!list.length || !canPlay()) return false;
+    stop();
+    const ctx = makeCtx(); if (!ctx) return false;
+    cur = ctx;
+    const t0 = ctx.currentTime + 0.03;
+    const master = ctx.createGain(); master.gain.value = 0.5 / Math.sqrt(list.length); master.connect(ctx.destination);
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3200; lp.Q.value = 0.7; lp.connect(master);
+    list.forEach(m => {
+      const osc = ctx.createOscillator(); osc.type = 'triangle'; osc.frequency.value = 440 * Math.pow(2, (m - 69) / 12);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0); g.gain.linearRampToValueAtTime(1, t0 + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t0 + sec);
+      osc.connect(g); g.connect(lp); osc.start(t0); osc.stop(t0 + sec + 0.02);
+    });
+    timer = setTimeout(() => { timer = null; if (cur === ctx) cur = null; closeCtx(ctx); }, Math.ceil((sec + 0.3) * 1000));
+    return true;
+  }
+  return { params, play, stop, audition, standard, hasParams, tones };
+})();
+
+// ===== 1.3 ③④：音高・和音（2026-11-22、差分案は docs/1.3-差分案.md）=====
+// 判定の既定値。maxExtra=余分な音の許容数、omitFifth=完全5度の型で5度省略を認める、preferRare=レア（aug7・dim7）を優先しない、
+// playOctaves=再生時に上げるオクターブ（③の単音も同じ。同じ記録が単音と和音で違う高さに聞こえないように）
+const CHORD_OPTS = { maxExtra: 1, omitFifth: true, preferRare: false, playOctaves: 2 };
+const Pitch = (function () {
+  // 記録の実際の高さ（MIDI 番号、A4=69）。hz があれば hzToNoteIndex と同じ丸めなので音名と必ず一致し、Hi/Lo もそのまま入る。
+  // hz が無い古い記録だけ、noteIdx と hilow から「その帯の中心（Low 75・Mid 122・Hi 173Hz）に最も近い、その音名の高さ」を作る
+  function midi(r) {
+    const hz = r ? +r.hz : NaN;
+    if (hz > 0 && isFinite(hz)) return 69 + Math.round(12 * Math.log2(hz / 440));
+    const pc = ((Math.round(+(r && r.noteIdx) || 0) % 12) + 12) % 12;   // NOTES と同じく A=0
+    const center = r && r.hilow > 0 ? 173 : r && r.hilow < 0 ? 75 : 122;
+    const c = 69 + 12 * Math.log2(center / 440);
+    return 69 + pc + 12 * Math.round((c - 69 - pc) / 12);
+  }
+  function play(r) { return midi(r) + 12 * CHORD_OPTS.playOctaves; }   // 鳴らす高さ（③④共通）
+  return { midi, play };
+})();
+const Chord = (function () {
+  // 型（ルートからの半音）。o5=完全5度の型（5度省略を認める）。sym=対称和音（ルートは実際の高さの最低音）。rare=1.4 のレア判定の対象
+  const TYPES = [
+    { k: 'maj',  iv: [0, 4, 7],     s: '' },
+    { k: 'm',    iv: [0, 3, 7],     s: 'm' },
+    { k: 'dim',  iv: [0, 3, 6],     s: 'dim' },
+    { k: 'aug',  iv: [0, 4, 8],     s: 'aug', sym: true },
+    { k: 'sus4', iv: [0, 5, 7],     s: 'sus4' },
+    { k: '7',    iv: [0, 4, 7, 10], s: '7',   o5: true },
+    { k: 'M7',   iv: [0, 4, 7, 11], s: 'M7',  o5: true },
+    { k: 'm7',   iv: [0, 3, 7, 10], s: 'm7',  o5: true },
+    { k: 'mM7',  iv: [0, 3, 7, 11], s: 'mM7', o5: true },
+    { k: '6',    iv: [0, 4, 7, 9],  s: '6',   o5: true },
+    { k: 'm6',   iv: [0, 3, 7, 9],  s: 'm6',  o5: true },
+    { k: 'm7b5', iv: [0, 3, 6, 10], s: 'm7(♭5)' },
+    { k: 'dim7', iv: [0, 3, 6, 9],  s: 'dim7', sym: true, rare: true },   // 1.4：魔法使い
+    { k: 'aug7', iv: [0, 4, 8, 10], s: 'aug7', rare: true },              // 1.4：僧侶
+  ];
+  const pcOf = r => ((Math.round(+r.noteIdx) % 12) + 12) % 12;
+  // 実際の高さで一番低い記録（同じ高さなら最も古い）
+  function lowest(recs) { return recs.slice().sort((a, b) => (a.midi - b.midi) || ((a.at || 0) - (b.at || 0)))[0]; }
+  function distinct(rows) { return [...new Set((rows || []).filter(r => r && isFinite(+r.noteIdx)).map(pcOf))].sort((a, b) => a - b); }
+  // 帳面の行 → { type, root, rootId, name, notes, extra, omit } ／ 名前が付かなければ null
+  function judge(rows) {
+    const recs = (rows || []).filter(r => r && isFinite(+r.noteIdx)).map(r => ({ id: r.id, at: r.at, pc: pcOf(r), midi: Pitch.midi(r) }));
+    const set = distinct(rows);
+    if (set.length < 3) return null;
+    const bass = lowest(recs);
+    const cands = [];
+    TYPES.forEach((T, ti) => {
+      const variants = [{ iv: T.iv, omit: 0 }];
+      if (CHORD_OPTS.omitFifth && T.o5) variants.push({ iv: T.iv.filter(i => i !== 7), omit: 1 });
+      for (let root = 0; root < 12; root++) variants.forEach(v => {
+        const tones = v.iv.map(i => (root + i) % 12);
+        if (!tones.every(p => set.includes(p))) return;
+        const extra = set.length - tones.length;
+        if (extra > CHORD_OPTS.maxExtra) return;
+        cands.push({ T, ti, root, tones, extra, omit: v.omit });
+      });
+    });
+    if (!cands.length) return null;
+    // 順位：①余分が少ない ②省略が少ない ③型の音数が多い ④ルート＝最低音の音名 ⑤型の表の順（preferRare のときだけレアを先に）⑥最低音からの距離
+    cands.sort((a, b) => (a.extra - b.extra) || (a.omit - b.omit) || (b.T.iv.length - a.T.iv.length)
+      || ((a.root === bass.pc ? 0 : 1) - (b.root === bass.pc ? 0 : 1))
+      || (CHORD_OPTS.preferRare ? ((b.T.rare ? 1 : 0) - (a.T.rare ? 1 : 0)) : 0)
+      || (a.ti - b.ti) || (((a.root - bass.pc + 12) % 12) - ((b.root - bass.pc + 12) % 12)));
+    const best = cands[0];
+    let root = best.root, rootRec;
+    if (best.T.sym) {   // 対称和音：構成音の記録のうち実際の高さの最低音（同じ高さなら最も古い）
+      rootRec = lowest(recs.filter(x => best.tones.includes(x.pc)));
+      root = rootRec.pc;
+    } else {            // それ以外：音名がルートの記録のうち最も古い1件
+      rootRec = recs.filter(x => x.pc === root).sort((a, b) => (a.at || 0) - (b.at || 0))[0];
+    }
+    return { type: best.T.k, root, rootId: rootRec ? rootRec.id : null, name: NOTES[root] + best.T.s, notes: set, extra: best.extra, omit: best.omit };
+  }
+  // 読み出し用の1行ログ（dexLog と同じ経路：console と、アプリではネイティブのログファイル → 友だち一覧の題字5回タップで共有）
+  function log(tag, data) {
+    let line = '[web-chord] ' + tag; try { line += ' ' + JSON.stringify(data); } catch (e) {}
+    try { console.log(line); } catch (e) {}
+    try { if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'web_log', line })); } catch (e) {}
+  }
+  // 「姿を見る」を押す直前：その時点の帳面の和音を、姿を見る記録（lastScores → 友だち一覧の記録）に保存する。1.4 のレア判定の材料
+  function snapshot(target) {
+    if (!target) return;
+    const rows = Ledger.rows(), c = judge(rows);
+    target.chord = { v: 1, at: Date.now(), type: c ? c.type : null, root: c ? c.root : null, rootId: c ? c.rootId : null,
+                     isRoot: !!(c && c.rootId && c.rootId === target.id), notes: c ? c.notes : distinct(rows), n: rows.length };
+    log('snapshot', { id: target.id, ...target.chord });
+  }
+  return { judge, snapshot, distinct, log, TYPES };
 })();
 document.getElementById('btn-voice').addEventListener('click', () => { if (lastScores) Voice.play(lastScores); });
 // 隠し導線（1.2）：「きょうの音」の題字を 2秒以内に5回タップ → 12種を標準の声で順番に試聴。もう一度5回で中断。友だち一覧の題字（ログ共有）と同じ数え方
@@ -1895,6 +2018,8 @@ let resultFromLedger = false;   // 更新①：結果画面を帳面の行から
 // 既存キー（DEX_KEY / TICKETS_KEY）は触らない。日付が変わったら両方とも消える（起動時・帳面を開く時・追加時に判定）
 const LEDGER_KEY = 'onara.ledger';
 const NOTELOG_KEY = 'onara.notelog';
+const NOTECOUNT_KEY = 'onara.notecount';   // 1.3：日ごとの音名の種類数と診断数（消さない）
+const NOTECOUNT_DAYS = 90;
 const LEDGER_MAX = 7;
 function localToday() { const d = new Date(), p = n => ('0' + n).slice(-2); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`; }
 const Ledger = (function () {
@@ -1928,7 +2053,12 @@ const Ledger = (function () {
       list.innerHTML = `<div class="ledger-empty">${xesc(t(o.clearedAt === o.date ? 'ledgerRefreshed' : 'ledgerEmpty'))}</div>`;
       return;
     }
-    list.innerHTML = o.rows.map(r => {
+    // 1.3 ④：記録が2件以上で「一斉に鳴らす」。和音名は名前が付くときだけ（付かなければ何も出さない）
+    const chord = o.rows.length >= 2 ? Chord.judge(o.rows) : null;
+    const head = o.rows.length < 2 ? '' : `<div class="ledger-chord">
+        <div class="ledger-chord-top"><button class="ledger-all" type="button">${xesc(t('ledgerPlayAll'))}</button>${chord ? `<span class="ledger-chord-name">${xesc(chord.name)}</span>` : ''}</div>
+        <div class="ledger-chord-note">${xesc(t('ledgerPlayAllNote'))}</div></div>`;
+    list.innerHTML = head + o.rows.map(r => {
       const hl = r.hilow > 0 ? 'Hi' : r.hilow < 0 ? 'Low' : '';
       const S = t('ledgerAxisShort'); // 1字ラベル（大／長／湿／重／キ／安）。375幅で「姿を見る」ボタンと同居させるため
       return `<div class="ledger-row" data-id="${xesc(r.id)}">
@@ -1945,6 +2075,14 @@ const Ledger = (function () {
     list.querySelectorAll('.ledger-reveal').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); openRowReveal(el.dataset.id); }));
     // 1.2（2026-11-10）：行の「▶」→ その記録の診断値で鳴く。行タップ（結果画面）には伝播させない
     list.querySelectorAll('.ledger-voice').forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); const r = o.rows.find(x => x.id === el.dataset.id); if (r) Voice.play(r); }));
+    // 1.3 ③：音名をタップ → その記録の音高で単音（④と同じく2オクターブ上げ）。行タップ（結果画面）には伝播させない
+    list.querySelectorAll('.ledger-row').forEach(rowEl => {
+      const noteEl = rowEl.querySelector('.ledger-note'); if (!noteEl) return;
+      noteEl.addEventListener('click', (e) => { e.stopPropagation(); const r = o.rows.find(x => x.id === rowEl.dataset.id); if (r) Voice.tones([Pitch.play(r)], 1.2); });
+    });
+    // 1.3 ④：全行を記録どおりの高さ（Hi/Lo 込み）＋2オクターブで同時に。記録もチケットも触らない
+    const all = list.querySelector('.ledger-all');
+    if (all) all.addEventListener('click', (e) => { e.stopPropagation(); Voice.tones(o.rows.map(Pitch.play), 1.8); });
   }
   // ビルド8：行の「姿を見る」→ 同じ結果画面を開き、そのままチケット確認へ。消費で3ページ目（姿）、取り消しは帳面へ戻る
   function openRowReveal(id) {
@@ -1973,7 +2111,17 @@ const NoteLog = (function () {
   function save(o) { try { localStorage.setItem(NOTELOG_KEY, JSON.stringify(o)); } catch (e) {} }
   function clearIfStale() { const o = load(), d = localToday(); if (o.date && o.date !== d) { o.items = []; o.date = d; save(o); } }
   // 時刻と音名（Hi/Low は無視）だけ。姿にして帳面から消えた分も残る。日付が変わったら消える。①では UI なし
-  function add(s) { clearIfStale(); const o = load(); o.date = localToday(); o.items.push({ at: s.at || Date.now(), noteIdx: s.noteIdx }); save(o); }
+  function add(s) { clearIfStale(); const o = load(); o.date = localToday(); o.items.push({ at: s.at || Date.now(), noteIdx: s.noteIdx }); save(o); countDay(o); }
+  // 1.3 ④：その日の音名の数の分布（1.4 で出現率を調整するため）。日付が変わっても消さない別キー、直近 NOTECOUNT_DAYS 日分
+  function countDay(o) {
+    let c; try { c = JSON.parse(localStorage.getItem(NOTECOUNT_KEY)); } catch (e) {}
+    if (!c || typeof c.days !== 'object' || !c.days) c = { v: 1, days: {} };
+    const day = { distinct: new Set(o.items.map(i => i.noteIdx)).size, total: o.items.length };
+    c.days[o.date] = day;
+    Object.keys(c.days).sort().slice(0, -NOTECOUNT_DAYS).forEach(k => delete c.days[k]);
+    try { localStorage.setItem(NOTECOUNT_KEY, JSON.stringify(c)); } catch (e) {}
+    Chord.log('notecount', { date: o.date, ...day });
+  }
   return { add, clearIfStale, load };
 })();
 const DEX_TYPECOL = { '王子':'#4f79c8', '王女':'#d46a94', '野良':'#7a8a7a' };
@@ -2003,6 +2151,7 @@ function scoreToEntry(s) {
     noteIdx:s.noteIdx, hilow:s.hilow, type:s.type, period:s.period, hz:+(s.hz||0),
     note:NOTES[s.noteIdx], zodiac:ZODIACS[s.noteIdx], durationSec:s.durationSec, dbVal:s.dbVal,
     at:s.at||null,   // 更新①：診断した時刻（帳面の行から引き継ぐ。無い子は null のまま）
+    chord:s.chord||null,   // 1.3 ④：姿を見る直前の和音（種類・ルート・ルートの記録）。1.4 のレア判定の材料。1.2 以前の子は null
     savedAt:Date.now() };
 }
 function fmtDate(ts){ const d=new Date(ts), p=n=>('0'+n).slice(-2); return `${d.getFullYear()}/${p(d.getMonth()+1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; }
@@ -2442,6 +2591,7 @@ window.OnaraTickets = (function () {
   }
   let pendingCancel = null;         // ビルド8：帳面の行から来たとき、取り消し／閉じるで帳面へ戻る
   function requestReveal(opts) {
+    Chord.snapshot(lastScores);   // 1.3 ④：「姿を見る」の直前に、その時点の帳面の和音を記録へ（3ページ目の門・帳面の行・購入直後の3経路すべてここを通る）
     pendingCancel = (opts && opts.onCancel) || null;
     if (revealUsedThisDiag) { pendingCancel = null; showRevealed(); return; }     // 同一診断内は再確認なし
     const n = total();
