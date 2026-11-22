@@ -1992,8 +1992,12 @@ const Chord = (function () {
   function snapshot(target) {
     if (!target) return;
     const rows = Ledger.rows(), c = judge(rows);
+    // 1.4 クリスタル用：その日の記録数と音名の種類の数（NoteLog＝姿にして帳面から消えた分も含むその日の全診断。Hi/Lo は問わない）
+    NoteLog.clearIfStale();
+    const day = NoteLog.load().items, dayTotal = day.length, dayDistinct = new Set(day.map(i => i.noteIdx)).size;
     target.chord = { v: 1, at: Date.now(), type: c ? c.type : null, root: c ? c.root : null, rootId: c ? c.rootId : null,
-                     isRoot: !!(c && c.rootId && c.rootId === target.id), notes: c ? c.notes : distinct(rows), n: rows.length };
+                     isRoot: !!(c && c.rootId && c.rootId === target.id), notes: c ? c.notes : distinct(rows), n: rows.length,
+                     dayTotal, dayDistinct };
     log('snapshot', { id: target.id, ...target.chord });
   }
   return { judge, snapshot, distinct, log, TYPES };
