@@ -16,6 +16,8 @@
 !/appicon
 !/.nojekyll
 !/.gitignore
+!/docs
+!/start.ps1
 !/assets
 /assets/*
 !/assets/zodiac-trace
