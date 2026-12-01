@@ -4,7 +4,8 @@
 //   （重厚感・キレはトレースパスの座標加工。形の作り直しはしない）
 //   安定感→極小の口線1本のみコード描画（元絵の線色・線幅。くちばし/鼻先種は口なし）
 // データ: assets/zodiac-trace/<key>.js（種別）。Node=require, ブラウザ=ZTRACE[key] グローバル。
-// charaTraceSVG(v, zi, uid)
+// 1.4：レア型は assets/zodiac-trace/<key>.rare.js（ZTRACE['<key>.rare'] = { monk, mage, crystal }、必要なときだけ読む）
+// charaTraceSVG(v, zi, uid, variant)
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./path-util.js'), null, true, require);
@@ -20,14 +21,17 @@
   const OFFSET = { 0:[0,11], 1:[0,11], 2:[0,11], 3:[0,11], 6:[11,0], 10:[11,0], 11:[11,0] };
   const _cache = {};
 
-  function dataFor(zi) {
-    const key = NAMES[zi];
-    if (_cache[key]) return _cache[key];
-    let d = null;
-    if (isNode) { try { d = req('./assets/zodiac-trace/' + key + '.js'); } catch (e) { d = null; } }
-    else d = ZTRACE[key];
-    if (d) _cache[key] = d;   // 未ロード(null)はキャッシュしない（後から動的ロードされる）
-    return d;
+  // 1.4：variant（monk / mage / crystal）なら <key>.rare.js の中のその型。normal（または省略）なら従来の <key>.js
+  function dataFor(zi, variant) {
+    const rare = variant && variant !== 'normal';
+    const key = NAMES[zi] + (rare ? '.rare' : '');
+    let d = _cache[key];
+    if (!d) {
+      if (isNode) { try { d = req('./assets/zodiac-trace/' + key + '.js'); } catch (e) { d = null; } }
+      else d = ZTRACE[key];
+      if (d) _cache[key] = d;   // 未ロード(null)はキャッシュしない（後から動的ロードされる）
+    }
+    return d ? (rare ? d[variant] || null : d) : null;
   }
   function typeKey(v) {
     const t = v.type || (v.period == null ? '野良' : v.period >= PERIOD_HI ? '王子' : v.period >= PERIOD_LO ? '王女' : '野良');
@@ -69,9 +73,10 @@
     };
   }
 
-  function charaTraceSVG(v, zi, uid) {
+  // variant：1.4 のレア型（省略＝normal）。レアの絵は王子・王女の描き分けが無いので sets.base だけ（王子・王女はバッジで出す）
+  function charaTraceSVG(v, zi, uid, variant) {
     zi = ((zi % 12) + 12) % 12;
-    const D = dataFor(zi);
+    const D = dataFor(zi, variant);
     if (!D) return null;
     const set = D.sets[typeKey(v)] || D.sets.base;
     const bb = { minx: 1e9, miny: 1e9, maxx: -1e9, maxy: -1e9 };
