@@ -417,7 +417,7 @@
           <button class="voice-btn" id="btn-voice" data-i18n="btnVoice"></button><!-- 1.2：鳴き声。姿が出たとき1回自動で鳴き、以降はこのボタン -->
           <div class="note-zodiac" id="zodiac-display" style="font-size:20px; font-weight:700; color:#2a2a2a; margin-bottom:6px;">—</div>
           <div class="reveal-type" id="reveal-type"></div>
-          <div class="variant-row"><span class="variant-badge" id="reveal-variant"></span></div><!-- 1.4：レア型の名前（normal は空で非表示） -->
+          <div class="rank-row"><span class="rank-badge" id="reveal-rank"></span></div><!-- 1.4：レア型の名前（normal は空で非表示） -->
           <button class="btn btn-dex-register" id="btn-dex-register" data-i18n="btnRegister" style="background:#3a6a4a; color:#fff;"></button>
           <button class="btn" id="btn-share-result" data-i18n="btnShare" style="background:#e8e4de; color:#3a3a3a; margin-top:-8px;"></button>
         </div>
@@ -457,17 +457,20 @@
   .voice-btn:active { background:#f3efe9; }
   .dex-type { font-size:10px; padding:1px 6px; border-radius:8px; color:#fff; }
   /* 1.4：レア型のバッジ。王子/王女のバッジの下に小さく重ねる（normal は空＝非表示）。色は 僧侶＝金、魔法使い＝紫、クリスタル＝水色（文字は濃紺） */
-  .variant-badge { display:inline-block; font-size:9px; font-weight:800; letter-spacing:0.06em; line-height:1.5; color:#fff; padding:0 7px; border-radius:999px; }
-  .variant-badge:empty { display:none; }
-  .variant-badge.monk { background:#C9A227; }
-  .variant-badge.mage { background:#7B5EA7; }
-  .variant-badge.crystal { background:#7EC8E3; color:#1f4a5a; }
-  .dex-cell .variant-badge { display:table; margin:2px auto 0; }
-  .dex-cell .variant-badge:empty { display:none; }
-  .variant-row { margin:-10px 0 12px; text-align:center; }
-  .variant-row .variant-badge { font-size:11px; padding:1px 10px; }
+  .rank-badge { display:inline-block; font-size:9px; font-weight:800; letter-spacing:0.06em; line-height:1.5; color:#fff; padding:0 7px; border-radius:999px; }
+  .rank-badge:empty { display:none; }
+  .rank-badge.monk { background:#C9A227; }
+  .rank-badge.mage { background:#7B5EA7; }
+  .rank-badge.crystal { background:#7EC8E3; color:#1f4a5a; }
+  .dex-cell .rank-badge { display:table; margin:2px auto 0; }
+  .dex-cell .rank-badge:empty { display:none; }
+  .rank-row { margin:-10px 0 12px; text-align:center; }
+  .rank-row .rank-badge { font-size:11px; padding:1px 10px; }
   .badge-stack { display:inline-flex; flex-direction:column; align-items:center; gap:2px; vertical-align:middle; }
-  #detail-svg { cursor:pointer; -webkit-tap-highlight-color:transparent; }   /* 1.4：持っている型を順に切り替え */
+  /* 1.4：入れ替えの確認。今いる子と新しい子を、どちらも 王子/王女/野良 のバッジ＋型のバッジで並べる */
+  .swap-badges { display:flex; flex-direction:column; align-items:center; gap:2px; margin:2px 0 3px; }
+  .swap-badges .swap-type { font-size:10px; font-weight:700; color:#fff; padding:1px 8px; border-radius:8px; }
+  .swap-note { font-size:11px; color:#5a5148; }
   /* キャラ出現時の文言 */
   .reveal-msg { font-size:13px; color:#5a5148; letter-spacing:0.04em; text-align:center; margin:2px 0 6px; }
   /* 更新①：3ページ目の門（ポフの一言＋姿を見るボタン）。姿を見たら .reveal-body に差し替わる */
@@ -546,7 +549,7 @@
   .swap-box { background:#f9f5f2; border-radius:14px; padding:18px 16px; max-width:360px; width:90%; text-align:center; }
   .swap-title { font-size:14px; font-weight:700; margin-bottom:12px; }
   .swap-compare { display:flex; align-items:center; justify-content:center; gap:6px; }
-  .swap-side { flex:1; }
+  .swap-side { flex:1; align-self:flex-start; }   /* 1.4：型のバッジで片方だけ高くなっても、ラベルと絵の高さを揃える */
   .swap-side svg { width:110px; height:110px; }
   .swap-lbl { font-size:11px; color:#888; }
   .swap-info { font-size:11px; color:#555; }
@@ -609,7 +612,7 @@
     <!-- 見出し：動物名＋タイプバッジ（シェア画像で1枚完結させるための主役情報） -->
     <div class="detail-heading">
       <span class="detail-name" id="detail-name"></span>
-      <span class="badge-stack"><span id="detail-typebadge" class="detail-type-badge"></span><span class="variant-badge" id="detail-variant"></span></span>
+      <span class="badge-stack"><span id="detail-typebadge" class="detail-type-badge"></span><span class="rank-badge" id="detail-rank"></span></span>
     </div>
     <div class="char-stage"><svg id="detail-svg" width="210" height="210" viewBox="-100 -100 200 200" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="radar-wrap" style="margin:8px auto;"><canvas id="detail-radar" width="200" height="200"></canvas></div>
@@ -791,11 +794,9 @@ const STR = {
     completeHint:  'タップで閉じる',
     revealMsg:     'あなたの中の友だちが姿を現しました',
     // 1.4 レア型（両看板共通）。〇〇は動物名。十二支・干支の語は使わない
-    variantLabels: { monk: '僧侶', mage: '魔法使い', crystal: 'クリスタル' },
+    rankLabels:    { monk: '僧侶', mage: '魔法使い', crystal: 'クリスタル' },
     revealMsgRare: (animal, name) => `${animal}の${name}が姿を現しました`,
-    shareTextRare: (animal, name) => `${animal}の${name}が姿を現しました`,
-    variantAdded:  (animal, name) => `${animal}の${name}を加えました`,   // 入れ替えずに型の所持だけ増えたとき
-    btnRegister:   '記録する',
+    shareTextRare: (animal, name) => `${animal}の${name}が姿を現しました`,    btnRegister:   '記録する',
     btnVoice:      '▶ 鳴く',                         // 1.2：結果3ページ目（姿を見た後）の鳴き声ボタン。両看板共通
     auditionStep:  (n, name) => `試聴 ${n} / 12 ${name}`,   // 1.2：12種順番の試聴（きょうの音の題字5回タップ）
     btnShare:      '📤 シェア',
@@ -1616,7 +1617,7 @@ function displayResult(s) {
   tb.textContent = typeLabel(s.type); tb.style.background = DEX_TYPECOL[s.type] || '#999';
   // 1.4：型は姿が出たときに決まる（showRevealed）。新しい結果は通常の文言・バッジなしから
   document.getElementById('reveal-msg').textContent = t('revealMsg');
-  setVariantBadge(document.getElementById('reveal-variant'), s.variant || 'normal');
+  setRankBadge(document.getElementById('reveal-rank'), s.rank || 'normal');
 
   document.getElementById('d-size').textContent   = fmtDb(s.dbVal);
   document.getElementById('d-length').textContent = s.durationSec.toFixed(2) + ' s';
@@ -1652,15 +1653,30 @@ function displayResult(s) {
 
 // ---- キャラ描画（トレース素材版。干支=noteIdx でデータを動的ロードして描画） ----
 const TRACE_NAMES = ['00_ne','01_ushi','02_tora','03_u','04_tatsu','05_mi','06_uma','07_hitsuji','08_saru','09_tori','10_inu','11_i'];
-// 1.4：variant が normal 以外なら <key>.rare.js（レア3型）を読む。必要なときだけ（起動時は読まない）
-function ensureSpecies(zi, cb, variant) {
-  const key = TRACE_NAMES[zi] + (variant && variant !== 'normal' ? '.rare' : '');
+function ensureSpecies(zi, cb, rank) {
+  if (rank && rank !== 'normal') { ensureRare(zi, rank, cb); return; }
+  const key = TRACE_NAMES[zi];
   if (window.ZTRACE && window.ZTRACE[key]) { cb(); return; }
   const s = document.createElement('script');
   s.src = 'assets/zodiac-trace/' + key + '.js';
   s.onload = () => cb();
   s.onerror = () => cb(new Error('trace data load failed: ' + key));
   document.head.appendChild(s);
+}
+// 1.4：レア型の絵。位置情報 rare-meta.js（ZRARE_META）と <key>.<rank>.webp を、必要なときだけ読む（起動時は読まない）。
+// SVG を画像にするとき外部の画像は読まれないので、WebP は data URL にして ZRARE_IMG に置く（chara-trace.js がそこから使う）
+window.ZRARE_IMG = window.ZRARE_IMG || {};
+function ensureRare(zi, rank, cb) {
+  const ik = TRACE_NAMES[zi] + '.' + rank;
+  const metaReady = () => new Promise((res, rej) => {
+    if (window.ZRARE_META) return res();
+    const s = document.createElement('script'); s.src = 'assets/zodiac-trace/rare-meta.js';
+    s.onload = () => res(); s.onerror = () => rej(new Error('rare-meta load failed')); document.head.appendChild(s);
+  });
+  const imgReady = () => window.ZRARE_IMG[ik] ? Promise.resolve() : fetch('assets/zodiac-trace/' + ik + '.webp')
+    .then(r => { if (!r.ok) throw new Error('rare webp ' + r.status + ': ' + ik); return r.blob(); })
+    .then(b => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => { window.ZRARE_IMG[ik] = fr.result; res(); }; fr.onerror = () => rej(fr.error); fr.readAsDataURL(b); }));
+  Promise.all([metaReady(), imgReady()]).then(() => cb(), e => cb(e));
 }
 // キャラのSVGマークアップをPNGにラスタライズして返す（iOS SafariのインラインSVGフィルタ合成ペイント
 // 不具合を根本回避するため、1282本のインラインパス＋フィルタを描かず、静止画1枚にして表示する）。
@@ -1680,13 +1696,13 @@ function rasterizeChara(inner, cb) {
 }
 // 任意のsvg要素へキャラ描画（干支データ動的ロード込み）。住人名簿グリッド/詳細/入替/結果でも使う。
 // 生成したキャラSVGを画像化し、対象<svg>内に <image> 1枚として差し込む（インラインパス群は使わない）。
-// 1.4：variant（省略＝v.variant、それも無ければ normal）。レアのデータが読めなければ通常型で描く
-function renderCharaInto(svg, v, uid, variant) {
+// 1.4：rank（省略＝v.rank、それも無ければ normal）。レアの絵が読めなければ通常型で描く
+function renderCharaInto(svg, v, uid, rank) {
   const zi = (v.noteIdx != null) ? v.noteIdx : 0;
-  const vr = variant || v.variant || 'normal';
-  svg.dataset.variant = vr;   // 切り替えの途中で古い描画が後から届いたら捨てる
+  const vr = rank || v.rank || 'normal';
+  svg.dataset.rank = vr;   // 描き直しの途中で古い描画が後から届いたら捨てる
   ensureSpecies(zi, function (err) {
-    if (svg.dataset.variant !== vr) return;
+    if (svg.dataset.rank !== vr) return;
     let inner = '';
     if (!err && window.CharaTrace) inner = CharaTrace.charaTraceSVG(v, zi, uid || 'c', vr) || '';
     if (!inner && vr !== 'normal') { renderCharaInto(svg, v, uid, 'normal'); return; }
@@ -1704,14 +1720,14 @@ function renderCharaInto(svg, v, uid, variant) {
     } catch (e) {}
     if (!inner) return;
     rasterizeChara(inner, function (png) {
-      if (svg.dataset.variant !== vr) return;
+      if (svg.dataset.rank !== vr) return;
       if (png) svg.innerHTML = `<image x="-100" y="-100" width="200" height="200" href="${png}"/>`;
       else svg.innerHTML = inner;   // ラスタライズ失敗時のみインライン描画にフォールバック
     });
   }, vr);
 }
 function drawMouse(v) {
-  renderCharaInto(document.getElementById('mouse-svg'), v, 'live', v.variant || 'normal');
+  renderCharaInto(document.getElementById('mouse-svg'), v, 'live', v.rank || 'normal');
 }
 
 function drawMouseDefault() {
@@ -2178,29 +2194,21 @@ function dexSave(dex, why) {
   dexLog('save', { why: why || '?', before, after: dexCount() });
   Backup.push();   // 1.1.1：保存のたびにネイティブへ控え
 }
-// ===== 1.4 レア型（僧侶・魔法使い・クリスタル、2026-12-01。差分案は docs/1.4-差分案.md）=====
+// ===== 1.4 レア型（僧侶・魔法使い・クリスタル。差分案は docs/1.4-差分案.md）=====
+// 2026-12-02：1スロット1体。型は個体の性質 rank（normal / monk / mage / crystal）。rank の無い既存の友だちは normal
 // 判定の材料は「姿を見る」直前に保存した lastScores.chord（1.3）。確率の上げ下げはしない。チケットは通常どおり1枚
-const VARIANT_ORDER = ['normal', 'monk', 'mage', 'crystal'];   // 友だち一覧で切り替える順
-function rareVariant(s) {
+const RANKS = ['normal', 'monk', 'mage', 'crystal'];
+function rareRank(s) {
   const c = s && s.chord; if (!c) return 'normal';
   if (c.dayTotal >= 4 && c.dayDistinct === 1) return 'crystal';   // その日の記録4件以上・音名1種類（Hi/Lo は問わない）。その日のどの記録からでも
   if (c.type === 'aug7' && c.isRoot) return 'monk';               // 和音のルートにあたる記録だけ
   if (c.type === 'dim7' && c.isRoot) return 'mage';
   return 'normal';
 }
-function variantLabel(v) { const m = t('variantLabels'); return (v && v !== 'normal' && m && m[v]) || ''; }
-// 友だちの所持。variants が無い既存の友だちは normal 所持（見つけた時刻は savedAt）
-function variantsOf(e) { return (e && e.variants && typeof e.variants === 'object') ? e.variants : { normal: { at: (e && e.savedAt) || 0 } }; }
-function ownedVariants(e) { const o = variantsOf(e); return VARIANT_ORDER.filter(v => o[v]); }
-// 一覧に出す型：持っているうち最も最近見つけたもの
-function shownVariant(e) { const o = variantsOf(e); let best = 'normal', at = -1; for (const v of VARIANT_ORDER) if (o[v] && (o[v].at || 0) > at) { best = v; at = o[v].at || 0; } return best; }
-// 所持を足す。force=true なら見つけた時刻を今に更新（入れ替えて記録したとき）、false なら持っていない型だけ足す
-function addVariant(e, v, force) {
-  const o = Object.assign({}, variantsOf(e)), had = !!o[v];
-  if (!had || force) o[v] = { at: Date.now() };
-  e.variants = o; return !had;
-}
-function setVariantBadge(el, v) { if (!el) return; el.className = 'variant-badge' + (v && v !== 'normal' ? ' ' + v : ''); el.textContent = variantLabel(v); }
+function rankOf(e) { return (e && RANKS.includes(e.rank)) ? e.rank : 'normal'; }
+function rankLabel(r) { const m = t('rankLabels'); return (r && r !== 'normal' && m && m[r]) || ''; }
+// バッジ（normal は空＝非表示）。王子/王女/野良のバッジの下に小さく重ねる
+function setRankBadge(el, r) { if (!el) return; el.className = 'rank-badge' + (r && r !== 'normal' ? ' ' + r : ''); el.textContent = rankLabel(r); }
 /* DEBUG_RARE_BEGIN */
 // 試験用（公開版の Safari 向け）：?debug_rare=monk|mage|crystal → 次に姿を見る1回だけその型。?debug_rare=clear で解除。
 // ?debug_rare=stats → onara.notecount（日ごとの音名の種類数と診断数）を画面に出す。
@@ -2241,19 +2249,19 @@ const DebugRare = (function () {
 DebugRare.init();
 /* DEBUG_RARE_END */
 // 姿が出たときの型。試験用の上書きがあれば1回だけそれを使う
-function decideVariant(s) {
-  let v = null;
+function decideRank(s) {
+  let r = null;
   /* DEBUG_RARE_BEGIN */
-  v = DebugRare.take();
+  r = DebugRare.take();
   /* DEBUG_RARE_END */
-  return v || rareVariant(s);
+  return r || rareRank(s);
 }
 function scoreToEntry(s) {
   return { size:s.size, length:s.length, wet:s.wet, heavy:s.heavy, sharp:s.sharp, stable:s.stable,
     noteIdx:s.noteIdx, hilow:s.hilow, type:s.type, period:s.period, hz:+(s.hz||0),
     note:NOTES[s.noteIdx], zodiac:ZODIACS[s.noteIdx], durationSec:s.durationSec, dbVal:s.dbVal,
     at:s.at||null,   // 更新①：診断した時刻（帳面の行から引き継ぐ。無い子は null のまま）
-    variant:s.variant||'normal',   // 1.4：この個体の型（姿が出たときに決めた。シェアと結果の表示用。所持は variants）
+    rank:s.rank||'normal',   // 1.4：この個体の型（姿が出たときに決めた）。normal / monk / mage / crystal
     chord:s.chord||null,   // 1.3 ④：姿を見る直前の和音（種類・ルート・ルートの記録）。1.4 のレア判定の材料。1.2 以前の子は null
     savedAt:Date.now() };
 }
@@ -2272,10 +2280,10 @@ function refreshDexGrid() {
     if (n < recorded.length) {
       const zi = recorded[n].zi, e = recorded[n].e;
       cell.className = 'dex-cell filled';
-      const sv = shownVariant(e);   // 1.4：持っているうち最も最近見つけた型
-      cell.innerHTML = `<svg viewBox="-100 -100 200 200"></svg><div class="dex-zod">${ANIMALS[zi]}</div><div class="dex-type" style="background:${DEX_TYPECOL[e.type]||'#999'}">${typeLabel(e.type)}</div><div class="variant-badge"></div>`;
-      setVariantBadge(cell.querySelector('.variant-badge'), sv);
-      renderCharaInto(cell.querySelector('svg'), e, 'dex'+zi, sv);
+      const rk = rankOf(e);   // 1.4：その個体の型の絵とバッジ
+      cell.innerHTML = `<svg viewBox="-100 -100 200 200"></svg><div class="dex-zod">${ANIMALS[zi]}</div><div class="dex-type" style="background:${DEX_TYPECOL[e.type]||'#999'}">${typeLabel(e.type)}</div><div class="rank-badge"></div>`;
+      setRankBadge(cell.querySelector('.rank-badge'), rk);
+      renderCharaInto(cell.querySelector('svg'), e, 'dex'+zi, rk);
       cell.onclick = () => openDetail(zi);   // 1.2 の「▶」は 2026-11-10 に友だち一覧から外し、帳面「きょうの音」の行へ移した
     } else {
       cell.className = 'dex-cell empty';   // 空きは無地の枠のみ（干支名・文言なし）
@@ -2297,25 +2305,14 @@ function openDex(){ dexLog('open', { n: dexCount() }); refreshDexGrid(); documen
 })();
 function closeDex(){ document.getElementById('dex-overlay').classList.remove('show'); }
 
-let detailEntry = null;   // シェア用：いま個体詳細で開いている住人（variant は表示中の型）
-// 1.4：個体詳細の絵をタップ → 持っている型を順に切り替え（normal → 僧侶 → 魔法使い → クリスタル）。見た目だけで保存しない
-function showDetailVariant(v) {
-  if (!detailEntry) return;
-  detailEntry = Object.assign({}, detailEntry, { variant: v });
-  renderCharaInto(document.getElementById('detail-svg'), detailEntry, 'detail', v);
-  setVariantBadge(document.getElementById('detail-variant'), v);
-}
-document.getElementById('detail-svg').addEventListener('click', () => {
-  if (!detailEntry) return;
-  const own = ownedVariants(detailEntry); if (own.length < 2) return;
-  showDetailVariant(own[(own.indexOf(detailEntry.variant) + 1) % own.length]);
-});
+let detailEntry = null;   // シェア用：いま個体詳細で開いている住人
 function openDetail(i){
   const e = dexLoad()[i]; if(!e) return;
-  detailEntry = Object.assign({}, e, { variant: shownVariant(e) });
+  detailEntry = e;
   document.getElementById('detail-title').textContent = ANIMALS[i];
   document.getElementById('detail-name').textContent = ANIMALS[i];   // 見出しの動物名
-  showDetailVariant(detailEntry.variant);
+  renderCharaInto(document.getElementById('detail-svg'), e, 'detail', rankOf(e));   // 1.4：その個体の型の絵
+  setRankBadge(document.getElementById('detail-rank'), rankOf(e));
   drawRadarInto(document.getElementById('detail-radar'), e);
   const badge = document.getElementById('detail-typebadge');
   badge.textContent = typeLabel(e.type); badge.style.background = DEX_TYPECOL[e.type]||'#999';
@@ -2335,14 +2332,14 @@ function closeDetail(){ document.getElementById('detail-overlay').classList.remo
 function registerCurrent(){
   if(!lastScores){ return; }
   const zi = lastScores.noteIdx, dex = dexLoad(), entry = scoreToEntry(lastScores);
-  if(!dex[zi]){ entry.variants = { [entry.variant]: { at: Date.now() } }; dex[zi]=entry; dexSave(dex, 'register'); revealedUnrecorded = false; if(!maybeComplete()) flashReg(t('recorded', ANIMALS[zi])); }
+  if(!dex[zi]){ dex[zi]=entry; dexSave(dex, 'register'); revealedUnrecorded = false; if(!maybeComplete()) flashReg(t('recorded', ANIMALS[zi])); }
   else { openSwap(zi, entry, dex[zi]); }
 }
 // ビルド8：友だち一覧の12枠がすべて埋まった最初の「記録する」の直後に、ポフの一言を一度だけ出す。
 // 既に12枠埋まっている既存ユーザーも、次の「記録する」（登録／入替）で一度出る。表示済みは onara.complete に保存
 const COMPLETE_KEY = 'onara.complete';
 function maybeComplete(){
-  const dex = dexLoad(); if(!dex.every(e => e && variantsOf(e).normal)) return false;   // 1.4：通常型を12スロットすべてで所持（レアだけのスロットは数えない）
+  const dex = dexLoad(); if(!dex.every(Boolean)) return false;   // 12スロットが埋まれば型に関係なく（1.4）
   try { if(localStorage.getItem(COMPLETE_KEY)) return false; localStorage.setItem(COMPLETE_KEY, '1'); } catch(e){ return false; }
   document.getElementById('complete-text').innerHTML = [t('completeLine1'), t('completeLine2')].map(l=>`<span class="tut-line">${xesc(l)}</span>`).join('');
   document.getElementById('complete-overlay').classList.add('show');
@@ -2354,22 +2351,23 @@ function flashReg(msg){ const el=document.getElementById('log-status'); if(el) e
 let swapCtx = null;
 function openSwap(zi, newEntry, curEntry){
   swapCtx = { zi, newEntry };
-  const cv = shownVariant(curEntry), nv = newEntry.variant || 'normal';   // 1.4：絵と文字に型を出す
-  renderCharaInto(document.getElementById('swap-cur'), curEntry, 'swapc', cv);
-  renderCharaInto(document.getElementById('swap-new'), newEntry, 'swapn', nv);
-  const vl = v => variantLabel(v) ? ' ' + variantLabel(v) : '';
-  document.getElementById('swap-cur-info').textContent = typeLabel(curEntry.type)+vl(cv)+' '+curEntry.note+hlStr(curEntry);
-  document.getElementById('swap-new-info').textContent = typeLabel(newEntry.type)+vl(nv)+' '+newEntry.note+hlStr(newEntry);
+  // 1.4：今いる子と新しい子を、どちらも型の絵と 王子/王女/野良＋型 のバッジで並べる
+  const side = (e, svgId, uid, infoId) => {
+    const rk = rankOf(e);
+    renderCharaInto(document.getElementById(svgId), e, uid, rk);
+    const info = document.getElementById(infoId);
+    info.innerHTML = `<div class="swap-badges"><span class="swap-type" style="background:${DEX_TYPECOL[e.type]||'#999'}">${xesc(typeLabel(e.type))}</span><span class="rank-badge"></span></div><div class="swap-note">${xesc(e.note+hlStr(e))}</div>`;
+    setRankBadge(info.querySelector('.rank-badge'), rk);
+  };
+  side(curEntry, 'swap-cur', 'swapc', 'swap-cur-info');
+  side(newEntry, 'swap-new', 'swapn', 'swap-new-info');
   document.getElementById('swap-title').textContent = t('swapTitle', ANIMALS[zi]);
   document.getElementById('swap-overlay').classList.add('show');
 }
 function doSwap(yes){
   document.getElementById('swap-overlay').classList.remove('show');
-  // 1.4：入れ替えても入れ替えなくても、所持（variants）は合算する。入れ替えないときは持っていない型だけ足す
-  if(yes && swapCtx){ const dex=dexLoad(), ne=swapCtx.newEntry; ne.variants = variantsOf(dex[swapCtx.zi]); addVariant(ne, ne.variant || 'normal', true);
-    dex[swapCtx.zi]=ne; dexSave(dex, 'swap'); revealedUnrecorded = false; if(!maybeComplete()) flashReg(t('swapped', ANIMALS[swapCtx.zi])); }
-  else if(swapCtx){ const dex=dexLoad(), cur=dex[swapCtx.zi], v=swapCtx.newEntry.variant || 'normal';
-    if(cur && addVariant(cur, v, false)){ dexSave(dex, 'variant'); revealedUnrecorded = false; if(!maybeComplete()) flashReg(t('variantAdded', ANIMALS[swapCtx.zi], variantLabel(v) || typeLabel(swapCtx.newEntry.type))); } }
+  // 1.4：1スロット1体。入れ替えれば新しい子（型ごと）に替わり、入れ替えなければ記録しない（型に関係なく従来どおり）
+  if(yes && swapCtx){ const dex=dexLoad(); dex[swapCtx.zi]=swapCtx.newEntry; dexSave(dex, 'swap'); revealedUnrecorded = false; if(!maybeComplete()) flashReg(t('swapped', ANIMALS[swapCtx.zi])); }
   swapCtx=null;
 }
 
@@ -2423,9 +2421,9 @@ function buildShareSVG(entry, charInner){
     + `<rect x="${bx.toFixed(1)}" y="${byTop}" rx="12" ry="12" width="${badgeW}" height="${badgeH}" fill="${typeCol}"/>`
     + `<text x="${(bx+badgeW/2).toFixed(1)}" y="${byTop+badgeH/2+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">${xesc(typeTxt)}</text>`;
   // 1.4：レア型のバッジを王子/王女バッジの下に小さく
-  const vName = variantLabel(entry.variant);
+  const vName = rankLabel(rankOf(entry));
   if (vName) {
-    const VC = { monk: ['#C9A227', '#fff'], mage: ['#7B5EA7', '#fff'], crystal: ['#7EC8E3', '#1f4a5a'] }[entry.variant];
+    const VC = { monk: ['#C9A227', '#fff'], mage: ['#7B5EA7', '#fff'], crystal: ['#7EC8E3', '#1f4a5a'] }[rankOf(entry)];
     const vw = Math.max(badgeW, vName.length * 12 + 16), vx = bx + badgeW / 2 - vw / 2, vy = byTop + badgeH + 3;
     head += `<rect x="${vx.toFixed(1)}" y="${vy}" rx="9" ry="9" width="${vw}" height="18" fill="${VC[0]}"/>`
       + `<text x="${(bx+badgeW/2).toFixed(1)}" y="${vy+13}" text-anchor="middle" font-size="11" font-weight="800" letter-spacing="0.6" fill="${VC[1]}">${xesc(vName)}</text>`;
@@ -2457,7 +2455,7 @@ function buildShareSVG(entry, charInner){
 function renderCardBlob(entry){
   return new Promise((resolve, reject)=>{
     const zi = ((entry.noteIdx%12)+12)%12;
-    const vr = entry.variant || 'normal';   // 1.4：結果画面・個体詳細で表示中の型
+    const vr = rankOf(entry);   // 1.4：その個体の型
     ensureSpecies(zi, (err)=>{
       let charInner = '';
       if(!err && window.CharaTrace){ charInner = CharaTrace.charaTraceSVG(entry, zi, 'share'+Date.now(), vr) || ''; }
@@ -2488,7 +2486,7 @@ async function shareCard(entry){
   flashReg('');
   const fname = BRAND_TABLE[BRAND].shareFile;
   const file = new File([blob], fname, { type:'image/png' });
-  const animal = ANIMALS[((entry.noteIdx%12)+12)%12], vName = variantLabel(entry.variant);   // 1.4：レアは「〇〇の僧侶が姿を現しました」
+  const animal = ANIMALS[((entry.noteIdx%12)+12)%12], vName = rankLabel(rankOf(entry));   // 1.4：レアは「〇〇の僧侶が姿を現しました」
   const text = (vName ? t('shareTextRare', animal, vName) : t('shareText', animal, typeLabel(entry.type))) + '\n' + 'https://' + SHARE_URL;
   if (navigator.canShare && navigator.canShare({ files:[file] })){
     try { await navigator.share({ files:[file], text }); return; }
@@ -2721,11 +2719,11 @@ window.OnaraTickets = (function () {
     revealedUnrecorded = true;   // 1.1.1：チケットを使って姿を見た。記録するまで閉じる操作に確認が付く
     // 1.4：型を決める（同じ診断で見直したときは最初に決めた型のまま）。レアなら描き直し、文言とバッジを替える
     if (lastScores) {
-      if (!lastScores.variant) lastScores.variant = decideVariant(lastScores);
-      const v = lastScores.variant, zi = ((lastScores.noteIdx % 12) + 12) % 12;
+      if (!lastScores.rank) lastScores.rank = decideRank(lastScores);
+      const v = lastScores.rank, zi = ((lastScores.noteIdx % 12) + 12) % 12;
       if (v !== 'normal') renderCharaInto(document.getElementById('mouse-svg'), lastScores, 'live', v);
-      document.getElementById('reveal-msg').textContent = v !== 'normal' ? t('revealMsgRare', ANIMALS[zi], variantLabel(v)) : t('revealMsg');
-      setVariantBadge(document.getElementById('reveal-variant'), v);
+      document.getElementById('reveal-msg').textContent = v !== 'normal' ? t('revealMsgRare', ANIMALS[zi], rankLabel(v)) : t('revealMsg');
+      setRankBadge(document.getElementById('reveal-rank'), v);
     }
     goPage(2);
     if (lastScores) Voice.play(lastScores);   // 1.2：姿が出たとき1回だけ自動で鳴く（以降は「▶ 鳴く」）。購入直後の経路はタップ外なので鳴らないことがある

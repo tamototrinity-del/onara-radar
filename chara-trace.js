@@ -4,8 +4,10 @@
 //   （重厚感・キレはトレースパスの座標加工。形の作り直しはしない）
 //   安定感→極小の口線1本のみコード描画（元絵の線色・線幅。くちばし/鼻先種は口なし）
 // データ: assets/zodiac-trace/<key>.js（種別）。Node=require, ブラウザ=ZTRACE[key] グローバル。
-// 1.4：レア型は assets/zodiac-trace/<key>.rare.js（ZTRACE['<key>.rare'] = { monk, mage, crystal }、必要なときだけ読む）
-// charaTraceSVG(v, zi, uid, variant)
+// 1.4：レア型（rank = monk / mage / crystal）は WebP の絵（assets/zodiac-trace/<key>.<rank>.webp）と位置情報 rare-meta.js（ZRARE_META）。
+//   形の変形（重厚感・キレ）は掛けない。大きさ・縦横比・Hi/Lo の後光・安定感の口の線・湿り気の色合いは通常型と同じ。クリスタルはにじみ（ぼかし）を掛けない
+//   ブラウザでは画面側が WebP を data URL にして ZRARE_IMG['<key>.<rank>'] に入れてから呼ぶ（SVG を画像にするとき外部の画像は読まれないため）
+// charaTraceSVG(v, zi, uid, rank)
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
     module.exports = factory(require('./path-util.js'), null, true, require);
@@ -21,17 +23,29 @@
   const OFFSET = { 0:[0,11], 1:[0,11], 2:[0,11], 3:[0,11], 6:[11,0], 10:[11,0], 11:[11,0] };
   const _cache = {};
 
-  // 1.4：variant（monk / mage / crystal）なら <key>.rare.js の中のその型。normal（または省略）なら従来の <key>.js
-  function dataFor(zi, variant) {
-    const rare = variant && variant !== 'normal';
-    const key = NAMES[zi] + (rare ? '.rare' : '');
-    let d = _cache[key];
-    if (!d) {
-      if (isNode) { try { d = req('./assets/zodiac-trace/' + key + '.js'); } catch (e) { d = null; } }
-      else d = ZTRACE[key];
-      if (d) _cache[key] = d;   // 未ロード(null)はキャッシュしない（後から動的ロードされる）
+  function dataFor(zi) {
+    const key = NAMES[zi];
+    if (_cache[key]) return _cache[key];
+    let d = null;
+    if (isNode) { try { d = req('./assets/zodiac-trace/' + key + '.js'); } catch (e) { d = null; } }
+    else d = ZTRACE[key];
+    if (d) _cache[key] = d;   // 未ロード(null)はキャッシュしない（後から動的ロードされる）
+    return d;
+  }
+  // 1.4：レア型の位置情報と絵（data URL）。どちらか未ロードなら null
+  function rareFor(zi, rank) {
+    const key = NAMES[zi];
+    let meta, img;
+    if (isNode) {
+      try { meta = req('./assets/zodiac-trace/rare-meta.js'); } catch (e) { meta = null; }
+      try { img = 'data:image/webp;base64,' + req('fs').readFileSync(req('path').join(__dirname, 'assets/zodiac-trace', key + '.' + rank + '.webp')).toString('base64'); } catch (e) { img = null; }
+    } else {
+      meta = (typeof self !== 'undefined' ? self : this).ZRARE_META;
+      const imgs = (typeof self !== 'undefined' ? self : this).ZRARE_IMG;
+      img = imgs && imgs[key + '.' + rank];
     }
-    return d ? (rare ? d[variant] || null : d) : null;
+    const M = meta && meta[key] && meta[key][rank];
+    return M && img ? { M, img } : null;
   }
   function typeKey(v) {
     const t = v.type || (v.period == null ? '野良' : v.period >= PERIOD_HI ? '王子' : v.period >= PERIOD_LO ? '王女' : '野良');
@@ -73,10 +87,56 @@
     };
   }
 
-  // variant：1.4 のレア型（省略＝normal）。レアの絵は王子・王女の描き分けが無いので sets.base だけ（王子・王女はバッジで出す）
-  function charaTraceSVG(v, zi, uid, variant) {
+  // rank：1.4 のレア型（省略＝normal）。レアは rareSVG（WebP）。王子・王女の描き分けは無く、王子・王女はバッジで出す
+  // 湿り気の色調（とにじみ）フィルタ。noBlur=true でぼかしを掛けない（1.4 クリスタル）
+  function wetFilter(v, uid, noBlur) {
+    // にじみは中間(50)超の分だけランプ＝乾〜普通はくっきり、湿った個体だけにじむ（輪郭の不要なボケ回避）
+    const wetT = (v.wet - 50) / 50, blur = noBlur ? 0 : Math.max(0, (v.wet - 50) / 50) * 2.2;
+    let cm = null;
+    // 湿り側の色調は上限を置く（2026-10-01）。旧係数 R×0.72/G×0.91+0.02/B+0.09 では wet=100 で
+    // ドレスの桃 #F7C7CE→#B2BAE5（色相351→230）、ティアラの金 #F8E19E→#B3D2B5（45→125）と衣装の色が飛んだ。
+    // 1/3 に縮めると桃→#E1C3D6（322）、金→#E2DCA6（54）で判別できる。ぼかしはそのまま。
+    if (wetT > 0) cm = `${1-0.09*wetT} 0 0 0 0  0 ${1-0.03*wetT} 0 0 ${0.007*wetT}  0 0 1 0 ${0.03*wetT}  0 0 0 1 0`;
+    else if (wetT < 0) { const t=-wetT; cm = `1 0 0 0 ${0.035*t}  0 ${1-0.02*t} 0 0 ${0.008*t}  0 0 ${1-0.10*t} 0 0  0 0 0 1 0`; }
+    const fid = 'tf_' + uid;
+    const filter = (blur > 0.4 || cm) ? `<filter id="${fid}" x="-20%" y="-20%" width="140%" height="140%">${blur>0.4?`<feGaussianBlur stdDeviation="${blur.toFixed(2)}"/>`:''}${cm?`<feColorMatrix type="matrix" values="${cm}"/>`:''}</filter>` : '';
+    return { filter, fAttr: filter ? `filter="url(#${fid})"` : '' };
+  }
+  function haloSVG(v) {
+    const hilowColor = v.hilow > 0 ? '#ffe0e0' : v.hilow < 0 ? '#e0e8ff' : null;
+    return hilowColor ? `<ellipse cx="0" cy="0" rx="${VIEW_HALF_H*1.35}" ry="${VIEW_HALF_H*1.35}" fill="${hilowColor}" opacity="0.35"/>` : '';
+  }
+  function mouthSVG(v, D, map, K, aspectX, aspectY) {
+    if (!D.face.hasMouth) return '';
+    const fc = map(D.face.mx, D.face.my);
+    const mw = D.face.mw * K * aspectX;
+    const off = ((v.stable - 50) / 50) * VIEW_HALF_H * 0.16 * aspectY;
+    return `<path d="M${(fc[0]-mw).toFixed(1)},${fc[1].toFixed(1)} Q${fc[0].toFixed(1)},${(fc[1]+off).toFixed(1)} ${(fc[0]+mw).toFixed(1)},${fc[1].toFixed(1)}" fill="none" stroke="${D.face.lineColor}" stroke-width="1.6" stroke-linecap="round"/>`;
+  }
+  // 大きさ(size)に応じて枠(±94)へ収める倍率。E＝変形後の絵の最大の広がり
+  function fitScale(v, E) { return (((0.60 + 0.32 * v.size / 100) * 88) / (E || 1)).toFixed(4); }
+
+  // 1.4：レア型。WebP を体の中心に置き、縦横比（長さ）だけ掛けて大きさで正規化する。重厚感・キレの変形はなし
+  function rareSVG(v, zi, uid, rank) {
+    const R = rareFor(zi, rank); if (!R) return null;
+    const D = R.M, { cx, cy, hh } = D.body, K = VIEW_HALF_H / hh;
+    const aspectX = 1.0 + (v.length / 100 - 0.5) * 0.6, aspectY = 1.0 - (v.length / 100 - 0.5) * 0.6;
+    const map = (px, py) => [(px - cx) * K * aspectX, (py - cy) * K * aspectY];
+    const [bx0, by0, bx1, by1] = D.bbox, a = map(bx0, by0), b = map(bx1 + 1, by1 + 1);
+    const f = fitScale(v, Math.max(Math.abs(a[0]), Math.abs(a[1]), Math.abs(b[0]), Math.abs(b[1])));
+    const o = map(0, 0);
+    const img = `<image x="${o[0].toFixed(2)}" y="${o[1].toFixed(2)}" width="${(D.w * K * aspectX).toFixed(2)}" height="${(D.h * K * aspectY).toFixed(2)}" preserveAspectRatio="none" href="${R.img}"/>`;
+    const { filter, fAttr } = wetFilter(v, uid, rank === 'crystal');
+    return `<defs>${filter}</defs>
+      <g transform="scale(${f})" ${fAttr}>
+        ${haloSVG(v)}${img}${mouthSVG(v, D, map, K, aspectX, aspectY)}
+      </g>`;
+  }
+
+  function charaTraceSVG(v, zi, uid, rank) {
     zi = ((zi % 12) + 12) % 12;
-    const D = dataFor(zi, variant);
+    if (rank && rank !== 'normal') return rareSVG(v, zi, uid, rank);
+    const D = dataFor(zi);
     if (!D) return null;
     const set = D.sets[typeKey(v)] || D.sets.base;
     const bb = { minx: 1e9, miny: 1e9, maxx: -1e9, maxy: -1e9 };
