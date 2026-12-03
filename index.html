@@ -416,8 +416,7 @@
           <div class="char-stage"><svg id="mouse-svg" width="190" height="190" viewBox="-100 -100 200 200" xmlns="http://www.w3.org/2000/svg"></svg></div>
           <button class="voice-btn" id="btn-voice" data-i18n="btnVoice"></button><!-- 1.2：鳴き声。姿が出たとき1回自動で鳴き、以降はこのボタン -->
           <div class="note-zodiac" id="zodiac-display" style="font-size:20px; font-weight:700; color:#2a2a2a; margin-bottom:6px;">—</div>
-          <div class="reveal-type" id="reveal-type"></div>
-          <div class="rank-row"><span class="rank-badge" id="reveal-rank"></span></div><!-- 1.4：レア型の名前（normal は空で非表示） -->
+          <div class="reveal-type" id="reveal-type"></div><!-- 区分：王子/王女/野良、レア型なら僧侶/魔法使い/クリスタル（1.4、どれか1つ） -->
           <button class="btn btn-dex-register" id="btn-dex-register" data-i18n="btnRegister" style="background:#3a6a4a; color:#fff;"></button>
           <button class="btn" id="btn-share-result" data-i18n="btnShare" style="background:#e8e4de; color:#3a3a3a; margin-top:-8px;"></button>
         </div>
@@ -457,19 +456,8 @@
   .voice-btn:active { background:#f3efe9; }
   .dex-type { font-size:10px; padding:1px 6px; border-radius:8px; color:#fff; }
   /* 1.4：レア型のバッジ。王子/王女のバッジの下に小さく重ねる（normal は空＝非表示）。色は 僧侶＝金、魔法使い＝紫、クリスタル＝水色（文字は濃紺） */
-  .rank-badge { display:inline-block; font-size:9px; font-weight:800; letter-spacing:0.06em; line-height:1.5; color:#fff; padding:0 7px; border-radius:999px; }
-  .rank-badge:empty { display:none; }
-  .rank-badge.monk { background:#C9A227; }
-  .rank-badge.mage { background:#7B5EA7; }
-  .rank-badge.crystal { background:#7EC8E3; color:#1f4a5a; }
-  .dex-cell .rank-badge { display:table; margin:2px auto 0; }
-  .dex-cell .rank-badge:empty { display:none; }
-  .rank-row { margin:-10px 0 12px; text-align:center; }
-  .rank-row .rank-badge { font-size:11px; padding:1px 10px; }
-  .badge-stack { display:inline-flex; flex-direction:column; align-items:center; gap:2px; vertical-align:middle; }
-  /* 1.4：入れ替えの確認。今いる子と新しい子を、どちらも 王子/王女/野良 のバッジ＋型のバッジで並べる */
-  .swap-badges { display:flex; flex-direction:column; align-items:center; gap:2px; margin:2px 0 3px; }
-  .swap-badges .swap-type { font-size:10px; font-weight:700; color:#fff; padding:1px 8px; border-radius:8px; }
+  /* 1.4：入れ替えの確認。今いる子と新しい子を、どちらも区分のバッジ（1段）で並べる */
+  .swap-type { display:inline-block; font-size:10px; font-weight:700; color:#fff; padding:1px 8px; border-radius:8px; margin:2px 0 3px; }
   .swap-note { font-size:11px; color:#5a5148; }
   /* キャラ出現時の文言 */
   .reveal-msg { font-size:13px; color:#5a5148; letter-spacing:0.04em; text-align:center; margin:2px 0 6px; }
@@ -549,7 +537,7 @@
   .swap-box { background:#f9f5f2; border-radius:14px; padding:18px 16px; max-width:360px; width:90%; text-align:center; }
   .swap-title { font-size:14px; font-weight:700; margin-bottom:12px; }
   .swap-compare { display:flex; align-items:center; justify-content:center; gap:6px; }
-  .swap-side { flex:1; align-self:flex-start; }   /* 1.4：型のバッジで片方だけ高くなっても、ラベルと絵の高さを揃える */
+  .swap-side { flex:1; }
   .swap-side svg { width:110px; height:110px; }
   .swap-lbl { font-size:11px; color:#888; }
   .swap-info { font-size:11px; color:#555; }
@@ -612,7 +600,7 @@
     <!-- 見出し：動物名＋タイプバッジ（シェア画像で1枚完結させるための主役情報） -->
     <div class="detail-heading">
       <span class="detail-name" id="detail-name"></span>
-      <span class="badge-stack"><span id="detail-typebadge" class="detail-type-badge"></span><span class="rank-badge" id="detail-rank"></span></span>
+      <span id="detail-typebadge" class="detail-type-badge"></span>
     </div>
     <div class="char-stage"><svg id="detail-svg" width="210" height="210" viewBox="-100 -100 200 200" xmlns="http://www.w3.org/2000/svg"></svg></div>
     <div class="radar-wrap" style="margin:8px auto;"><canvas id="detail-radar" width="200" height="200"></canvas></div>
@@ -1614,11 +1602,9 @@ function displayResult(s) {
   document.getElementById('note-display').textContent = note + hilow;   // 1p: 音階カード（キャラ名は出さない）
   document.getElementById('zodiac-display').textContent = animal;        // 3p: 住人の呼び名（動物名）
   const tb = document.getElementById('reveal-type');                      // 3p: タイプ
-  tb.textContent = typeLabel(s.type); tb.style.background = DEX_TYPECOL[s.type] || '#999';
+  setClassBadge(tb, s);   // 区分（レア型は姿が出たとき showRevealed で決まって付け直す）
   // 1.4：型は姿が出たときに決まる（showRevealed）。新しい結果は通常の文言・バッジなしから
   document.getElementById('reveal-msg').textContent = t('revealMsg');
-  setRankBadge(document.getElementById('reveal-rank'), s.rank || 'normal');
-
   document.getElementById('d-size').textContent   = fmtDb(s.dbVal);
   document.getElementById('d-length').textContent = s.durationSec.toFixed(2) + ' s';
   document.getElementById('d-wet').textContent    = s.wet + ' %';
@@ -2207,8 +2193,17 @@ function rareRank(s) {
 }
 function rankOf(e) { return (e && RANKS.includes(e.rank)) ? e.rank : 'normal'; }
 function rankLabel(r) { const m = t('rankLabels'); return (r && r !== 'normal' && m && m[r]) || ''; }
-// バッジ（normal は空＝非表示）。王子/王女/野良のバッジの下に小さく重ねる
-function setRankBadge(el, r) { if (!el) return; el.className = 'rank-badge' + (r && r !== 'normal' ? ' ' + r : ''); el.textContent = rankLabel(r); }
+// 遊ぶ人に見せる区分は6つ（王子・王女・野良・僧侶・魔法使い・クリスタル）で、各個体はどれか1つ（2026-12-03）。
+// 通常型は王子/王女/野良、レア型は型の名前だけ（レアの絵は王子/王女で変わらないため）。データの type・period はそのまま持つ
+const RANK_COL = { monk: ['#C9A227', '#fff'], mage: ['#7B5EA7', '#fff'], crystal: ['#7EC8E3', '#1f4a5a'] };   // [地, 文字]
+function classOf(e) {
+  const r = rankOf(e);
+  if (r !== 'normal') return { label: rankLabel(r), bg: RANK_COL[r][0], fg: RANK_COL[r][1], rare: true };
+  return { label: typeLabel(e && e.type), bg: DEX_TYPECOL[e && e.type] || '#999', fg: '#fff', rare: false };
+}
+function setClassBadge(el, e) { if (!el) return; const c = classOf(e); el.textContent = c.label; el.style.background = c.bg; el.style.color = c.fg; }
+// 個体詳細・シェア画像の表の「タイプ」行：通常型は「王子（周期性 0.60）」、レア型は「僧侶」だけ
+function classRowText(e) { const c = classOf(e); return c.rare ? c.label : t('typeWithPeriod', c.label, (e.period != null ? (+e.period).toFixed(2) : '-')); }
 /* DEBUG_RARE_BEGIN */
 // 試験用（公開版の Safari 向け）：?debug_rare=monk|mage|crystal → 次に姿を見る1回だけその型。?debug_rare=clear で解除。
 // ?debug_rare=stats → onara.notecount（日ごとの音名の種類数と診断数）を画面に出す。
@@ -2281,8 +2276,8 @@ function refreshDexGrid() {
       const zi = recorded[n].zi, e = recorded[n].e;
       cell.className = 'dex-cell filled';
       const rk = rankOf(e);   // 1.4：その個体の型の絵とバッジ
-      cell.innerHTML = `<svg viewBox="-100 -100 200 200"></svg><div class="dex-zod">${ANIMALS[zi]}</div><div class="dex-type" style="background:${DEX_TYPECOL[e.type]||'#999'}">${typeLabel(e.type)}</div><div class="rank-badge"></div>`;
-      setRankBadge(cell.querySelector('.rank-badge'), rk);
+      cell.innerHTML = `<svg viewBox="-100 -100 200 200"></svg><div class="dex-zod">${ANIMALS[zi]}</div><div class="dex-type"></div>`;
+      setClassBadge(cell.querySelector('.dex-type'), e);   // 1.4：区分は1つ（王子/王女/野良 か 僧侶/魔法使い/クリスタル）
       renderCharaInto(cell.querySelector('svg'), e, 'dex'+zi, rk);
       cell.onclick = () => openDetail(zi);   // 1.2 の「▶」は 2026-11-10 に友だち一覧から外し、帳面「きょうの音」の行へ移した
     } else {
@@ -2312,12 +2307,11 @@ function openDetail(i){
   document.getElementById('detail-title').textContent = ANIMALS[i];
   document.getElementById('detail-name').textContent = ANIMALS[i];   // 見出しの動物名
   renderCharaInto(document.getElementById('detail-svg'), e, 'detail', rankOf(e));   // 1.4：その個体の型の絵
-  setRankBadge(document.getElementById('detail-rank'), rankOf(e));
   drawRadarInto(document.getElementById('detail-radar'), e);
   const badge = document.getElementById('detail-typebadge');
-  badge.textContent = typeLabel(e.type); badge.style.background = DEX_TYPECOL[e.type]||'#999';
+  setClassBadge(badge, e);
   document.getElementById('dd-note').textContent = e.note + hlStr(e);   // 音階のみ（動物名は見出しに集約）
-  document.getElementById('dd-type').textContent = t('typeWithPeriod', typeLabel(e.type), (e.period!=null?(+e.period).toFixed(2):'-'));
+  document.getElementById('dd-type').textContent = classRowText(e);   // 1.4：レア型は型の名前だけ
   document.getElementById('dd-size').textContent = e.dbVal!=null? fmtDb(+e.dbVal) : (e.size+' %');
   document.getElementById('dd-length').textContent = e.durationSec!=null? (+e.durationSec).toFixed(2)+' s' : (e.length+' %');
   document.getElementById('dd-wet').textContent = e.wet + ' %';
@@ -2356,8 +2350,8 @@ function openSwap(zi, newEntry, curEntry){
     const rk = rankOf(e);
     renderCharaInto(document.getElementById(svgId), e, uid, rk);
     const info = document.getElementById(infoId);
-    info.innerHTML = `<div class="swap-badges"><span class="swap-type" style="background:${DEX_TYPECOL[e.type]||'#999'}">${xesc(typeLabel(e.type))}</span><span class="rank-badge"></span></div><div class="swap-note">${xesc(e.note+hlStr(e))}</div>`;
-    setRankBadge(info.querySelector('.rank-badge'), rk);
+    info.innerHTML = `<span class="swap-type"></span><div class="swap-note">${xesc(e.note+hlStr(e))}</div>`;
+    setClassBadge(info.querySelector('.swap-type'), e);   // 区分のバッジ1段（今いる子と新しい子で同じ高さ）
   };
   side(curEntry, 'swap-cur', 'swapc', 'swap-cur-info');
   side(newEntry, 'swap-new', 'swapn', 'swap-new-info');
@@ -2398,12 +2392,12 @@ function radarSVGInner(cx, cy, R, values){
 function buildShareSVG(entry, charInner){
   const zi = ((entry.noteIdx%12)+12)%12;
   const animal  = ANIMALS[zi];
-  const typeTxt = typeLabel(entry.type);
-  const typeCol = DEX_TYPECOL[entry.type] || '#999';
+  const cls = classOf(entry);   // 1.4：区分は1つ（王子/王女/野良 か 僧侶/魔法使い/クリスタル）
+  const typeTxt = cls.label, typeCol = cls.bg;
   const noteTxt = NOTES[zi] + hlStr(entry);
   const rows = [
     [t('specNote'),   noteTxt],
-    [t('specType'),   t('typeWithPeriod', typeTxt, (entry.period!=null?(+entry.period).toFixed(2):'-'))],
+    [t('specType'),   classRowText(entry)],   // レア型は型の名前だけ（周期性は出さない）
     [t('specSize'),   entry.dbVal!=null? fmtDb(+entry.dbVal) : (entry.size+' %')],
     [t('specLength'), entry.durationSec!=null? (+entry.durationSec).toFixed(2)+' s' : (entry.length+' %')],
     [t('specWet'),    entry.wet+' %'],
@@ -2412,22 +2406,14 @@ function buildShareSVG(entry, charInner){
     [t('specStable'), entry.stable+' %'],
   ];
   // 見出し（動物名＋タイプバッジ）を中央寄せ（全角想定の概算幅で配置）
-  const nameFS=34, badgeW=64, badgeH=30, gap=12, hy=58;
+  const nameFS=34, badgeW=Math.max(64, typeTxt.length*15+22), badgeH=30, gap=12, hy=58;   // 「クリスタル」など長い名前でも収まる幅
   const nameW = animal.length * nameFS * 0.94;
   const total = nameW + gap + badgeW;
   const hx = Math.max(28, (CARD_W - total)/2);
   const bx = hx + nameW + gap, byTop = hy - badgeH + 4;
   let head = `<text x="${hx.toFixed(1)}" y="${hy}" font-size="${nameFS}" font-weight="800" fill="#2a2a2a">${xesc(animal)}</text>`
     + `<rect x="${bx.toFixed(1)}" y="${byTop}" rx="12" ry="12" width="${badgeW}" height="${badgeH}" fill="${typeCol}"/>`
-    + `<text x="${(bx+badgeW/2).toFixed(1)}" y="${byTop+badgeH/2+5}" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">${xesc(typeTxt)}</text>`;
-  // 1.4：レア型のバッジを王子/王女バッジの下に小さく
-  const vName = rankLabel(rankOf(entry));
-  if (vName) {
-    const VC = { monk: ['#C9A227', '#fff'], mage: ['#7B5EA7', '#fff'], crystal: ['#7EC8E3', '#1f4a5a'] }[rankOf(entry)];
-    const vw = Math.max(badgeW, vName.length * 12 + 16), vx = bx + badgeW / 2 - vw / 2, vy = byTop + badgeH + 3;
-    head += `<rect x="${vx.toFixed(1)}" y="${vy}" rx="9" ry="9" width="${vw}" height="18" fill="${VC[0]}"/>`
-      + `<text x="${(bx+badgeW/2).toFixed(1)}" y="${vy+13}" text-anchor="middle" font-size="11" font-weight="800" letter-spacing="0.6" fill="${VC[1]}">${xesc(vName)}</text>`;
-  }
+    + `<text x="${(bx+badgeW/2).toFixed(1)}" y="${byTop+badgeH/2+5}" text-anchor="middle" font-size="15" font-weight="700" fill="${cls.fg}">${xesc(typeTxt)}</text>`;
   // 諸元テーブル
   const sx=28, sw=CARD_W-56, sy=520, titleH=32, rowH=28;
   let specs = `<rect x="${sx}" y="${sy}" width="${sw}" height="${titleH+rowH*rows.length}" rx="8" ry="8" fill="#fff" stroke="#e0ddd8" stroke-width="1"/>`
@@ -2723,7 +2709,7 @@ window.OnaraTickets = (function () {
       const v = lastScores.rank, zi = ((lastScores.noteIdx % 12) + 12) % 12;
       if (v !== 'normal') renderCharaInto(document.getElementById('mouse-svg'), lastScores, 'live', v);
       document.getElementById('reveal-msg').textContent = v !== 'normal' ? t('revealMsgRare', ANIMALS[zi], rankLabel(v)) : t('revealMsg');
-      setRankBadge(document.getElementById('reveal-rank'), v);
+      setClassBadge(document.getElementById('reveal-type'), lastScores);   // 区分は1つ（レア型なら型の名前）
     }
     goPage(2);
     if (lastScores) Voice.play(lastScores);   // 1.2：姿が出たとき1回だけ自動で鳴く（以降は「▶ 鳴く」）。購入直後の経路はタップ外なので鳴らないことがある
