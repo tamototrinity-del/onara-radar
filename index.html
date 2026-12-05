@@ -2211,13 +2211,16 @@ function classRowText(e) { const c = classOf(e); return c.rare ? c.label : t('ty
 const DebugRare = (function () {
   const KEY = 'onara.debugRare', on = BRAND !== 'pofu';
   function get() { if (!on) return null; try { const v = localStorage.getItem(KEY); return ['monk', 'mage', 'crystal'].includes(v) ? v : null; } catch (e) { return null; } }
-  function mark() {
+  // 目印（2026-12-05）：上部中央に小さく「試験：クリスタル（次の1回）」。開いた時点で効いているかが分かる。使い切ったら消える。
+  // note を渡すと、上書きが無くても数秒だけその文言を出す（clear のとき「試験：解除しました」）
+  function mark(note) {
     let el = document.getElementById('debug-rare-mark'); const v = get();
-    if (!v) { if (el) el.remove(); return; }
+    if (!v && !note) { if (el) el.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'debug-rare-mark';
-      el.style.cssText = 'position:fixed;left:6px;bottom:calc(6px + env(safe-area-inset-bottom));z-index:999;font:700 10px/1.6 sans-serif;color:#fff;background:rgba(0,0,0,.55);padding:0 6px;border-radius:6px;pointer-events:none;';
+      el.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);top:calc(4px + env(safe-area-inset-top));z-index:9999;font:700 11px/1.7 sans-serif;color:#3a2a00;background:#ffd84d;padding:0 10px;border-radius:999px;box-shadow:0 1px 3px rgba(0,0,0,.25);pointer-events:none;white-space:nowrap;';
       document.body.appendChild(el); }
-    el.textContent = 'debug: ' + v;
+    el.textContent = v ? '試験：' + rankLabel(v) + '（次の1回）' : note;
+    if (!v && note) setTimeout(() => { if (!get()) { const e = document.getElementById('debug-rare-mark'); if (e) e.remove(); } }, 3000);
   }
   function stats() {
     let c = null; try { c = JSON.parse(localStorage.getItem(NOTECOUNT_KEY)); } catch (e) {}
@@ -2232,9 +2235,11 @@ const DebugRare = (function () {
   function init() {
     if (!on) return;
     let q = null; try { q = new URLSearchParams(location.search).get('debug_rare'); } catch (e) {}
-    if (q === 'clear') { try { localStorage.removeItem(KEY); } catch (e) {} }
-    else if (['monk', 'mage', 'crystal'].includes(q)) { try { localStorage.setItem(KEY, q); } catch (e) {} }
+    // 開いた時点で端末（localStorage）に覚えさせる。URL から ?debug_rare が外れても、次に姿を見る1回まで効く
+    if (q === 'clear') { try { localStorage.removeItem(KEY); } catch (e) {} mark('試験：解除しました'); return; }
+    if (['monk', 'mage', 'crystal'].includes(q)) { try { localStorage.setItem(KEY, q); } catch (e) {} }
     else if (q === 'stats') setTimeout(stats, 300);
+    else if (q) { mark('試験：' + q + ' は使えません（monk / mage / crystal / clear / stats）'); return; }
     mark();
   }
   // 姿を見る1回で使い切る
